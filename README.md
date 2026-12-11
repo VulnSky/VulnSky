@@ -1,33 +1,37 @@
 # VulnSky
 
-VulnSky 是一个面向教学靶机部署的 CLI 工具。它可以把本地 QCOW2 上传到阿里云 OSS，调用 ECS `ImportImage` 生成自定义镜像，再把指定 ECS 的系统盘替换为该镜像。上传、镜像导入、ECS 重装等操作会记录到本地 SQLite 数据库，方便后续查询和复用。
+**English** | [简体中文](README.zh-CN.md)
 
-适用场景：教师或实验环境维护者把靶机部署到公网 ECS，并自行通过安全组、防火墙、IP 白名单等方式限制学生访问范围。
+VulnSky is a CLI tool for deploying teaching lab targets (vulnerable VMs). It uploads local QCOW2 images to Alibaba Cloud OSS, invokes ECS `ImportImage` to create custom images, and replaces the system disk of a target ECS instance with that image. Uploads, image imports, and ECS reimage operations are recorded in a local SQLite database for easy querying and reuse.
 
-## 功能
+Intended use case: instructors or lab administrators deploying target VMs to public-facing ECS instances, while controlling student access separately via security groups, firewalls, or IP allowlists.
 
-- OSS：列目录、上传 QCOW2、生成临时下载链接、删除指定对象（`oss rm`）。
-- Image：从 OSS 对象导入 ECS 自定义镜像、查询导入任务、查看镜像来源 QCOW2、重命名镜像（`image rename`）、删除镜像（`image rm`）。
-- ECS：查询实例、设置默认实例、查看当前镜像、启动实例、用已有镜像重装系统盘。
-- Deploy：一条命令完成本地 QCOW2 上传、镜像导入、替换默认 ECS 系统盘并开机（自动复用同 SHA256 OSS 对象与已有可用镜像，轮询状态去重，自动处理系统盘替换后的并发冲突重试，完成后输出公网 IP）。
-- Records：查询本地上传、镜像导入、部署历史。
-- Profile：支持多个 profile，对应不同阿里云账号或 AccessKey。
-- Shell：支持 `vulnsky/> oss`、`vulnsky/oss> ls` 这种交互式上下文命令。
-- Version：二进制可输出版本、commit 和构建时间，方便定位 Release 版本。
+## Features
 
-## 安装与构建
+- **OSS**: list objects, upload QCOW2 files, generate presigned download links, and delete specified objects (`oss rm`).
+- **Image**: import ECS custom images from OSS objects, check import task status, trace an image back to its source QCOW2, rename images (`image rename`), and delete images (`image rm`).
+- **ECS**: list instances, set the default instance, view the current image, start instances, and replace the system disk using an existing image.
+- **Deploy**: one-command workflow to upload a local QCOW2, import the image, replace the default ECS system disk, and start the instance (automatically reuses OSS objects with matching SHA256 and existing available images, deduplicates polling status output, retries concurrent conflicts after system disk replacement, and prints the public IP upon completion).
+- **Records**: query local upload, image import, and deployment history.
+- **Profile**: manage multiple profiles for different Alibaba Cloud accounts or AccessKeys.
+- **Shell**: interactive context-aware shell such as `vulnsky/> oss` and `vulnsky/oss> ls`.
+- **Version**: outputs binary version, commit hash, and build timestamp for identifying releases.
 
-普通使用建议从 GitHub Release 下载对应系统的归档包：
+## Installation & Building
 
-- Windows 10/11：`vulnsky-windows-amd64.zip` 或 `vulnsky-windows-arm64.zip`
-- Debian/Ubuntu/Fedora：`vulnsky-linux-amd64.tar.gz` 或 `vulnsky-linux-arm64.tar.gz`
-- macOS：`vulnsky-darwin-amd64.tar.gz` 或 `vulnsky-darwin-arm64.tar.gz`
+For general use, download the prebuilt archive for your platform from GitHub Releases:
 
-下载后可用 Release 附带的 `SHA256SUMS` 校验归档包。
+- Windows 10/11: `vulnsky-windows-amd64.zip` or `vulnsky-windows-arm64.zip`
+- Debian/Ubuntu/Fedora: `vulnsky-linux-amd64.tar.gz` or `vulnsky-linux-arm64.tar.gz`
+- macOS: `vulnsky-darwin-amd64.tar.gz` or `vulnsky-darwin-arm64.tar.gz`
 
-详细安装、校验和 PATH 配置见 [docs/install.md](docs/install.md)。
+Verify the downloaded archive against the `SHA256SUMS` file included in the release.
 
-从源码构建需要 Go 1.26.x。
+For detailed installation, checksum verification, and PATH setup instructions, see [docs/install.md](docs/install.md).
+
+Building from source requires Go 1.26.x.
+
+Windows:
 
 ```powershell
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist\vulnsky.exe .\cmd\vulnsky
@@ -39,13 +43,13 @@ Linux/macOS:
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist/vulnsky ./cmd/vulnsky
 ```
 
-本地多平台构建：
+Local multi-platform build:
 
 ```powershell
 .\scripts\build-release.ps1
 ```
 
-如果 Go 不在 PATH，可以先设置 `$env:GO_EXE`。
+If Go is not in your `PATH`, set `$env:GO_EXE` first.
 
 Linux/macOS:
 
@@ -53,9 +57,9 @@ Linux/macOS:
 ./scripts/build-release.sh
 ```
 
-Linux/macOS 也可以通过 `GO_EXE=/path/to/go` 指定 Go。
+On Linux/macOS, you can also specify Go via `GO_EXE=/path/to/go`.
 
-如果仓库已经发布到 GitHub，并希望支持 `go install github.com/<owner>/vulnsky/cmd/vulnsky@latest`，请先把 Go module path 改成正式仓库路径：
+If the repository is published to GitHub and you want to support `go install github.com/<owner>/vulnsky/cmd/vulnsky@latest`, update the Go module path to the official repository path first:
 
 ```powershell
 .\scripts\set-module-path.ps1 github.com/<owner>/vulnsky
@@ -67,16 +71,16 @@ Linux/macOS:
 ./scripts/set-module-path.sh github.com/<owner>/vulnsky
 ```
 
-## 初始化配置
+## Initial Configuration
 
-首次运行真实子命令时，如果当前目录没有 `.env` 和 `profiles/default.env`，VulnSky 会自动创建默认模板。也可以手动复制示例：
+When running a real subcommand for the first time, VulnSky automatically creates default `.env` and `profiles/default.env` templates if they do not exist in the current directory. You can also copy the examples manually:
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item profiles\default.env.example profiles\default.env
 ```
 
-常用必填项：
+Common required settings:
 
 - `ALIBABA_CLOUD_ACCESS_KEY_ID`
 - `ALIBABA_CLOUD_ACCESS_KEY_SECRET`
@@ -86,22 +90,22 @@ Copy-Item profiles\default.env.example profiles\default.env
 - `ALIBABA_OSS_BUCKET`
 - `VULNSKY_DEFAULT_ECS_INSTANCE_ID`
 
-如果 OSS 和 ECS 使用同一组 AccessKey，可以不填 `ALIBABA_OSS_ACCESS_KEY_ID` 和 `ALIBABA_OSS_ACCESS_KEY_SECRET`，工具会复用 `ALIBABA_CLOUD_*`。
+If OSS and ECS share the same AccessKey pair, you can omit `ALIBABA_OSS_ACCESS_KEY_ID` and `ALIBABA_OSS_ACCESS_KEY_SECRET`; VulnSky will reuse `ALIBABA_CLOUD_*`.
 
-注意：`ImportImage` 要求 OSS bucket 与 ECS 镜像导入区域一致，例如都在 `cn-beijing`。
+Note: `ImportImage` requires the OSS bucket and the ECS image import region to be in the same region (for example, both in `cn-beijing`).
 
-完整配置项见 [docs/env-reference.md](docs/env-reference.md)，阿里云 RAM 权限参考见 [docs/aliyun-permissions.md](docs/aliyun-permissions.md)，常见问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
+For full configuration options, see [docs/env-reference.md](docs/env-reference.md). For Alibaba Cloud RAM permissions, see [docs/aliyun-permissions.md](docs/aliyun-permissions.md). For common issues, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
-## 常用命令
+## Common Commands
 
-检查配置和云 API：
+Check configuration and cloud API connectivity:
 
 ```powershell
 .\dist\vulnsky.exe doctor
 .\dist\vulnsky.exe doctor --redact
 ```
 
-管理 profile：
+Manage profiles:
 
 ```powershell
 .\dist\vulnsky.exe profile ls
@@ -109,7 +113,7 @@ Copy-Item profiles\default.env.example profiles\default.env
 .\dist\vulnsky.exe profile show default
 ```
 
-OSS：
+OSS:
 
 ```powershell
 .\dist\vulnsky.exe oss ls qcow2/
@@ -119,7 +123,7 @@ OSS：
 .\dist\vulnsky.exe oss rm qcow2/old-a.qcow2 qcow2/old-b.qcow2 --force
 ```
 
-镜像：
+Images:
 
 ```powershell
 .\dist\vulnsky.exe image import qcow2/sample-lab.qcow2 --name vulnsky-sample-lab
@@ -131,7 +135,7 @@ OSS：
 .\dist\vulnsky.exe image rm m-xxxxxxxx --force
 ```
 
-ECS：
+ECS:
 
 ```powershell
 .\dist\vulnsky.exe ecs ls
@@ -140,41 +144,41 @@ ECS：
 .\dist\vulnsky.exe ecs reimage m-xxxxxxxx --force-stop
 ```
 
-一键部署本地 QCOW2 到默认 ECS：
+One-command deployment of a local QCOW2 to the default ECS instance:
 
 ```powershell
 .\dist\vulnsky.exe deploy "C:\Labs\sample-lab.qcow2" --key qcow2/sample-lab.qcow2 --force-stop
 ```
 
-Kali / Debian / Ubuntu 系 QCOW2 可以显式指定镜像平台：
+For Kali / Debian / Ubuntu QCOW2 images, you can explicitly specify the image platform:
 
 ```powershell
 .\dist\vulnsky.exe deploy "C:\Labs\kali-linux.qcow2" --key qcow2/kali-linux.qcow2 --platform Debian --force-stop
 .\dist\vulnsky.exe deploy "C:\Labs\ubuntu-lab.qcow2" --key qcow2/ubuntu-lab.qcow2 --image-name ubuntu-lab --platform Ubuntu --force-stop
 ```
 
-Windows / UEFI 镜像可以显式指定 `--os-type`、`--platform` 与 `--boot-mode`：
+For Windows / UEFI images, explicitly specify `--os-type`, `--platform`, and `--boot-mode`:
 
 ```powershell
 .\dist\vulnsky.exe deploy "C:\Labs\win2019-ad.qcow2" --key qcow2/win2019-ad.qcow2 --image-name win2019-ad --os-type windows --platform "Windows Server 2019" --boot-mode UEFI --force-stop
 ```
 
-阿里云 `ImportImage` 常用平台参数取值（`image import` / `deploy` 均适用）：
+Common Alibaba Cloud `ImportImage` platform values (applicable to both `image import` and `deploy`):
 
-- `--os-type`：`linux`（默认）、`windows`
-- `--boot-mode`：`BIOS`、`UEFI`、`UEFI-Preferred`
-- `--platform`（默认 `Others Linux`）：
-  - **Linux**：`Others Linux`、`Ubuntu`、`Debian`（Debian / Kali 等适用）、`CentOS`、`CentOS Stream`、`AlmaLinux`、`Rocky Linux`、`RedHat`、`Fedora`、`Fedora CoreOS`、`Aliyun`、`Anolis`、`SUSE`、`OpenSUSE`、`CoreOS`、`Gentoo`、`FreeBSD`、`Kylin`、`UOS`、`Customized Linux`
-  - **Windows**（需配合 `--os-type windows`）：`Windows Server 2022`、`Windows Server 2019`、`Windows Server 2016`、`Windows Server 2012`、`Windows Server 2008`、`Windows Server 2003`
+- `--os-type`: `linux` (default), `windows`
+- `--boot-mode`: `BIOS`, `UEFI`, `UEFI-Preferred`
+- `--platform` (default `Others Linux`):
+  - **Linux**: `Others Linux`, `Ubuntu`, `Debian` (for Debian / Kali, etc.), `CentOS`, `CentOS Stream`, `AlmaLinux`, `Rocky Linux`, `RedHat`, `Fedora`, `Fedora CoreOS`, `Aliyun`, `Anolis`, `SUSE`, `OpenSUSE`, `CoreOS`, `Gentoo`, `FreeBSD`, `Kylin`, `UOS`, `Customized Linux`
+  - **Windows** (use with `--os-type windows`): `Windows Server 2022`, `Windows Server 2019`, `Windows Server 2016`, `Windows Server 2012`, `Windows Server 2008`, `Windows Server 2003`
 
-使用已有镜像直接重装默认 ECS：
+Reimage the default ECS instance directly with an existing image:
 
 ```powershell
 .\dist\vulnsky.exe ecs reimage m-xxxxxxxx --force-stop
 .\dist\vulnsky.exe deploy --image-id m-xxxxxxxx --force-stop
 ```
 
-查看本地记录：
+View local records:
 
 ```powershell
 .\dist\vulnsky.exe records uploads
@@ -182,13 +186,13 @@ Windows / UEFI 镜像可以显式指定 `--os-type`、`--platform` 与 `--boot-m
 .\dist\vulnsky.exe records deployments
 ```
 
-查看版本：
+Show version:
 
 ```powershell
 .\dist\vulnsky.exe version
 ```
 
-生成 shell 补全脚本：
+Generate shell completion scripts:
 
 ```powershell
 .\dist\vulnsky.exe completion powershell
@@ -202,9 +206,9 @@ vulnsky completion zsh
 vulnsky completion fish
 ```
 
-## 交互式 shell
+## Interactive Shell
 
-直接运行 `vulnsky` 或 `vulnsky shell` 会进入交互模式：
+Run `vulnsky` or `vulnsky shell` to enter interactive mode:
 
 ```text
 vulnsky/> help
@@ -216,36 +220,36 @@ vulnsky/ecs> current-image
 vulnsky/ecs> exit
 ```
 
-在上下文里也可以直接运行根命令，例如在 `vulnsky/oss>` 中输入 `ecs ls` 会执行根级 `ecs ls`。
+You can also run root commands directly from within a subcommand context — for example, entering `ecs ls` inside `vulnsky/oss>` executes the root-level `ecs ls` command.
 
-## 发布
+## Releases
 
-仓库内置 GitHub Actions：
+Built-in GitHub Actions workflows:
 
-- `.github/workflows/ci.yml`：push 和 pull request 时运行测试、vet、构建。
-- `.github/workflows/release.yml`：推送 `v*` 标签时构建 Windows、Linux、macOS 的 amd64/arm64 二进制并创建 GitHub Release。
-- Release 产物会注入版本信息，Windows 使用 `.zip`，Linux/macOS 使用 `.tar.gz`，并生成 `SHA256SUMS`。
-- `.github/dependabot.yml`：定期检查 Go module 和 GitHub Actions 依赖更新。
+- `.github/workflows/ci.yml`: runs tests, `go vet`, and builds on pushes and pull requests.
+- `.github/workflows/release.yml`: builds amd64/arm64 binaries for Windows, Linux, and macOS and publishes a GitHub Release when a `v*` tag is pushed.
+- Release artifacts embed version metadata, are packaged as `.zip` for Windows and `.tar.gz` for Linux/macOS, and include `SHA256SUMS`.
+- `.github/dependabot.yml`: periodically checks for Go module and GitHub Actions updates.
 
-本地发布前可运行：
+Before cutting a release locally, you can run:
 
 ```powershell
 .\scripts\verify-release.ps1
 ```
 
-更多步骤见 [docs/github-release-checklist.md](docs/github-release-checklist.md)。
+See [docs/github-release-checklist.md](docs/github-release-checklist.md) for the full release checklist.
 
-## 安全提示
+## Security Notes
 
-- 不要提交 `.env`、`profiles/*.env`、`vulnsky.db`、日志和 `dist/` 产物。
-- AccessKey 建议使用最小权限 RAM 用户，并定期轮换。
-- 提交 issue 或分享诊断日志时，优先使用 `vulnsky doctor --redact`。
-- 重装 ECS 会替换系统盘，请确认目标实例是教学靶机，不要对生产实例运行。
-- 公网访问控制不由 VulnSky 负责，需要在阿里云安全组、防火墙、白名单等位置单独配置。
+- Never commit `.env`, `profiles/*.env`, `vulnsky.db`, logs, or `dist/` build artifacts.
+- Use a least-privilege RAM user for AccessKeys and rotate credentials regularly.
+- Prefer `vulnsky doctor --redact` when filing issues or sharing diagnostic output.
+- Reimaging an ECS instance replaces its system disk — make sure the target is a teaching lab instance and never run it against production instances.
+- Public network access control is outside VulnSky's scope; configure Alibaba Cloud security groups, firewalls, or IP allowlists separately.
 
-## 依赖
+## Dependencies
 
-本项目使用 Go 和阿里云官方 SDK：
+This project is built with Go and the official Alibaba Cloud SDKs:
 
 - `github.com/alibabacloud-go/ecs-20140526/v4`
 - `github.com/alibabacloud-go/sts-20150401/v2`
