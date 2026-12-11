@@ -61,6 +61,19 @@ func newOSSCommand(state *rootState) *cobra.Command {
 	linkCmd.Flags().String("expires", "6h", "presigned URL duration")
 	cmd.AddCommand(linkCmd)
 
+	rmCmd := &cobra.Command{
+		Use:     "rm <object-key>...",
+		Aliases: []string{"delete", "del"},
+		Short:   "Delete one or more OSS objects",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			force, _ := cmd.Flags().GetBool("force")
+			return runOSSDelete(cmd, state, args, force)
+		},
+	}
+	rmCmd.Flags().Bool("force", false, "ignore missing OSS objects")
+	cmd.AddCommand(rmCmd)
+
 	return cmd
 }
 
@@ -69,12 +82,16 @@ func runOSSList(cmd *cobra.Command, state *rootState, prefix string) error {
 	if err != nil {
 		return err
 	}
-	objects, err := client.ListObjects(cmd.Context(), cfg.OSSBucket, prefix)
+	objects, err := client.ListObjectDetails(cmd.Context(), cfg.OSSBucket, prefix)
 	if err != nil {
 		return err
 	}
 	for _, object := range objects {
-		fmt.Fprintln(cmd.OutOrStdout(), object)
+		size := "-"
+		if object.Size > 0 || !strings.HasSuffix(object.Key, "/") {
+			size = formatBytes(object.Size)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", object.Key, size)
 	}
 	return nil
 }
@@ -157,6 +174,30 @@ func runOSSUpload(cmd *cobra.Command, state *rootState, localPath string, object
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "uploaded %s sha256=%s size=%d\n", objectKey, sum, size)
+	return nil
+}
+
+func runOSSDelete(cmd *cobra.Command, state *rootState, objectKeys []string, force bool) error {
+	cfg, ossClient, err := loadOSSClient(state)
+	if err != nil {
+		return err
+	}
+	for _, key := range objectKeys {
+		if !force {
+			exists, err := ossClient.ObjectExists(cmd.Context(), cfg.OSSBucket, key)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return fmt.Errorf("OSS object not found: oss://%s/%s", cfg.OSSBucket, key)
+			}
+		}
+		requestID, err := ossClient.DeleteObject(cmd.Context(), cfg.OSSBucket, key)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "deleted oss://%s/%s request=%s\n", cfg.OSSBucket, key, dash(requestID))
+	}
 	return nil
 }
 

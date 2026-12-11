@@ -6,10 +6,10 @@ VulnSky 是一个面向教学靶机部署的 CLI 工具。它可以把本地 QCO
 
 ## 功能
 
-- OSS：列目录、上传 QCOW2、生成临时下载链接。
-- Image：从 OSS 对象导入 ECS 自定义镜像、查询导入任务、查看镜像来源 QCOW2。
+- OSS：列目录、上传 QCOW2、生成临时下载链接、删除指定对象（`oss rm`）。
+- Image：从 OSS 对象导入 ECS 自定义镜像、查询导入任务、查看镜像来源 QCOW2、重命名镜像（`image rename`）、删除镜像（`image rm`）。
 - ECS：查询实例、设置默认实例、查看当前镜像、启动实例、用已有镜像重装系统盘。
-- Deploy：一条命令完成本地 QCOW2 上传、镜像导入、替换默认 ECS 系统盘。
+- Deploy：一条命令完成本地 QCOW2 上传、镜像导入、替换默认 ECS 系统盘并开机（自动复用同 SHA256 OSS 对象与已有可用镜像，轮询状态去重，自动处理系统盘替换后的并发冲突重试，完成后输出公网 IP）。
 - Records：查询本地上传、镜像导入、部署历史。
 - Profile：支持多个 profile，对应不同阿里云账号或 AccessKey。
 - Shell：支持 `vulnsky/> oss`、`vulnsky/oss> ls` 这种交互式上下文命令。
@@ -115,6 +115,8 @@ OSS：
 .\dist\vulnsky.exe oss ls qcow2/
 .\dist\vulnsky.exe oss upload "C:\Labs\sample-lab.qcow2" --key qcow2/sample-lab.qcow2
 .\dist\vulnsky.exe oss link qcow2/sample-lab.qcow2 --expires 6h
+.\dist\vulnsky.exe oss rm qcow2/sample-lab.qcow2
+.\dist\vulnsky.exe oss rm qcow2/old-a.qcow2 qcow2/old-b.qcow2 --force
 ```
 
 镜像：
@@ -124,6 +126,9 @@ OSS：
 .\dist\vulnsky.exe image status t-xxxxxxxx
 .\dist\vulnsky.exe image ls
 .\dist\vulnsky.exe image source m-xxxxxxxx
+.\dist\vulnsky.exe image rename m-xxxxxxxx new-image-name
+.\dist\vulnsky.exe image rm m-xxxxxxxx
+.\dist\vulnsky.exe image rm m-xxxxxxxx --force
 ```
 
 ECS：
@@ -141,11 +146,26 @@ ECS：
 .\dist\vulnsky.exe deploy "C:\Labs\sample-lab.qcow2" --key qcow2/sample-lab.qcow2 --force-stop
 ```
 
-Kali、Debian 系 QCOW2 可以显式指定镜像平台：
+Kali / Debian / Ubuntu 系 QCOW2 可以显式指定镜像平台：
 
 ```powershell
 .\dist\vulnsky.exe deploy "C:\Labs\kali-linux.qcow2" --key qcow2/kali-linux.qcow2 --platform Debian --force-stop
+.\dist\vulnsky.exe deploy "C:\Labs\ubuntu-lab.qcow2" --key qcow2/ubuntu-lab.qcow2 --image-name ubuntu-lab --platform Ubuntu --force-stop
 ```
+
+Windows / UEFI 镜像可以显式指定 `--os-type`、`--platform` 与 `--boot-mode`：
+
+```powershell
+.\dist\vulnsky.exe deploy "C:\Labs\win2019-ad.qcow2" --key qcow2/win2019-ad.qcow2 --image-name win2019-ad --os-type windows --platform "Windows Server 2019" --boot-mode UEFI --force-stop
+```
+
+阿里云 `ImportImage` 常用平台参数取值（`image import` / `deploy` 均适用）：
+
+- `--os-type`：`linux`（默认）、`windows`
+- `--boot-mode`：`BIOS`、`UEFI`、`UEFI-Preferred`
+- `--platform`（默认 `Others Linux`）：
+  - **Linux**：`Others Linux`、`Ubuntu`、`Debian`（Debian / Kali 等适用）、`CentOS`、`CentOS Stream`、`AlmaLinux`、`Rocky Linux`、`RedHat`、`Fedora`、`Fedora CoreOS`、`Aliyun`、`Anolis`、`SUSE`、`OpenSUSE`、`CoreOS`、`Gentoo`、`FreeBSD`、`Kylin`、`UOS`、`Customized Linux`
+  - **Windows**（需配合 `--os-type windows`）：`Windows Server 2022`、`Windows Server 2019`、`Windows Server 2016`、`Windows Server 2012`、`Windows Server 2008`、`Windows Server 2003`
 
 使用已有镜像直接重装默认 ECS：
 

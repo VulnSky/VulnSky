@@ -234,6 +234,14 @@ func (f commandFakeOSS) ListObjects(context.Context, string, string) ([]string, 
 	return f.objects, nil
 }
 
+func (f commandFakeOSS) ListObjectDetails(context.Context, string, string) ([]aliyun.OSSObject, error) {
+	items := make([]aliyun.OSSObject, 0, len(f.objects))
+	for _, key := range f.objects {
+		items = append(items, aliyun.OSSObject{Key: key})
+	}
+	return items, nil
+}
+
 func (f commandFakeOSS) ObjectExists(context.Context, string, string) (bool, error) {
 	return f.exists, nil
 }
@@ -244,6 +252,10 @@ func (f commandFakeOSS) UploadFile(_ context.Context, _ string, _ string, _ stri
 		onProgress(10*1024*1024, 10*1024*1024)
 	}
 	return "", nil
+}
+
+func (f commandFakeOSS) DeleteObject(context.Context, string, string) (string, error) {
+	return "req-del-oss", nil
 }
 
 func (f commandFakeOSS) PresignGet(context.Context, string, string, time.Duration) (string, error) {
@@ -286,6 +298,14 @@ func (f commandFakeECS) ImportImage(_ context.Context, input aliyun.ImportImageI
 		f.onImport(input)
 	}
 	return f.importImageID, f.importTaskID, f.importRequestID, nil
+}
+
+func (f commandFakeECS) DeleteImage(context.Context, string, bool) (string, error) {
+	return "req-del-img", nil
+}
+
+func (f commandFakeECS) RenameImage(context.Context, string, string) (string, error) {
+	return "req-rename-img", nil
 }
 
 func (f commandFakeECS) DescribeTask(context.Context, string) (aliyun.TaskStatus, error) {

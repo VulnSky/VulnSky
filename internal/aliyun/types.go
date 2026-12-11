@@ -14,10 +14,17 @@ type STSClient interface {
 	GetCallerIdentity(ctx context.Context) (accountID string, arn string, err error)
 }
 
+type OSSObject struct {
+	Key  string
+	Size int64
+}
+
 type OSSClient interface {
 	ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error)
+	ListObjectDetails(ctx context.Context, bucket string, prefix string) ([]OSSObject, error)
 	ObjectExists(ctx context.Context, bucket string, key string) (bool, error)
 	UploadFile(ctx context.Context, bucket string, key string, path string, onProgress func(done, total int64)) (requestID string, err error)
+	DeleteObject(ctx context.Context, bucket string, key string) (requestID string, err error)
 	PresignGet(ctx context.Context, bucket string, key string, expires time.Duration) (string, error)
 	GetBucketLocation(ctx context.Context, bucket string) (string, error)
 }
@@ -27,6 +34,8 @@ type ECSClient interface {
 	DescribeInstance(ctx context.Context, instanceID string) (Instance, error)
 	ListImages(ctx context.Context, ownerAlias string) ([]Image, error)
 	ImportImage(ctx context.Context, input ImportImageInput) (imageID string, taskID string, requestID string, err error)
+	DeleteImage(ctx context.Context, imageID string, force bool) (requestID string, err error)
+	RenameImage(ctx context.Context, imageID string, imageName string) (requestID string, err error)
 	DescribeTask(ctx context.Context, taskID string) (TaskStatus, error)
 	StopInstance(ctx context.Context, instanceID string, force bool) error
 	StartInstance(ctx context.Context, instanceID string) error

@@ -1155,6 +1155,14 @@ func (f *deployFakeECS) DescribeTask(context.Context, string) (aliyun.TaskStatus
 	return f.task, nil
 }
 
+func (f *deployFakeECS) DeleteImage(context.Context, string, bool) (string, error) {
+	return "req-del-img", nil
+}
+
+func (f *deployFakeECS) RenameImage(context.Context, string, string) (string, error) {
+	return "req-rename-img", nil
+}
+
 func (f *deployFakeECS) StopInstance(_ context.Context, _ string, force bool) error {
 	f.stopped = true
 	f.forceStop = force
@@ -1199,6 +1207,10 @@ func (f *deployUploadFakeOSS) ListObjects(context.Context, string, string) ([]st
 	return nil, nil
 }
 
+func (f *deployUploadFakeOSS) ListObjectDetails(context.Context, string, string) ([]aliyun.OSSObject, error) {
+	return nil, nil
+}
+
 func (f *deployUploadFakeOSS) ObjectExists(context.Context, string, string) (bool, error) {
 	return false, nil
 }
@@ -1221,6 +1233,10 @@ func (f *deployUploadFakeOSS) GetBucketLocation(context.Context, string) (string
 	return "cn-hangzhou", nil
 }
 
+func (f *deployUploadFakeOSS) DeleteObject(context.Context, string, string) (string, error) {
+	return "req-del-oss", nil
+}
+
 func TestImageStatusPrintsTask(t *testing.T) {
 	root := writeDoctorProfile(t, "class-a", "123456789", "cn-hangzhou", "cn-hangzhou", "")
 	buf := new(bytes.Buffer)
@@ -1241,5 +1257,74 @@ func TestImageStatusPrintsTask(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "Finished") || !strings.Contains(buf.String(), "m-new") {
 		t.Fatalf("image status output missing task status:\n%s", buf.String())
+	}
+}
+
+func TestOSSDelete(t *testing.T) {
+	root := writeDoctorProfile(t, "class-a", "123456789", "cn-hangzhou", "cn-hangzhou", "")
+	buf := new(bytes.Buffer)
+	cmd := NewRootCommandWithOptions(RootOptions{
+		RootDir: root,
+		Factories: ClientFactories{
+			NewOSS: func(config.Config) (aliyun.OSSClient, error) {
+				return commandFakeOSS{exists: true}, nil
+			},
+		},
+	})
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs([]string{"oss", "rm", "qcow2/sample.qcow2"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !strings.Contains(buf.String(), "deleted oss://lab-bucket/qcow2/sample.qcow2 request=req-del-oss") {
+		t.Fatalf("oss rm output unexpected:\n%s", buf.String())
+	}
+}
+
+func TestImageDelete(t *testing.T) {
+	root := writeDoctorProfile(t, "class-a", "123456789", "cn-hangzhou", "cn-hangzhou", "")
+	buf := new(bytes.Buffer)
+	cmd := NewRootCommandWithOptions(RootOptions{
+		RootDir: root,
+		Factories: ClientFactories{
+			NewECS: func(config.Config) (aliyun.ECSClient, error) {
+				return commandFakeECS{}, nil
+			},
+		},
+	})
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs([]string{"image", "rm", "m-old", "--force"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !strings.Contains(buf.String(), "deleted image=m-old request=req-del-img") {
+		t.Fatalf("image rm output unexpected:\n%s", buf.String())
+	}
+}
+
+func TestImageRename(t *testing.T) {
+	root := writeDoctorProfile(t, "class-a", "123456789", "cn-hangzhou", "cn-hangzhou", "")
+	buf := new(bytes.Buffer)
+	cmd := NewRootCommandWithOptions(RootOptions{
+		RootDir: root,
+		Factories: ClientFactories{
+			NewECS: func(config.Config) (aliyun.ECSClient, error) {
+				return commandFakeECS{}, nil
+			},
+		},
+	})
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs([]string{"image", "rename", "m-old", "new-image-name"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !strings.Contains(buf.String(), "renamed image=m-old name=new-image-name request=req-rename-img") {
+		t.Fatalf("image rename output unexpected:\n%s", buf.String())
 	}
 }

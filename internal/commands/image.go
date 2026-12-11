@@ -82,6 +82,28 @@ func newImageCommand(state *rootState) *cobra.Command {
 			return runImageStatus(cmd, state, args[0])
 		},
 	})
+
+	rmCmd := &cobra.Command{
+		Use:     "rm <image-id>...",
+		Aliases: []string{"delete", "del"},
+		Short:   "Delete one or more ECS custom images",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			force, _ := cmd.Flags().GetBool("force")
+			return runImageDelete(cmd, state, args, force)
+		},
+	}
+	rmCmd.Flags().Bool("force", false, "force delete ECS image even if it is referenced")
+	cmd.AddCommand(rmCmd)
+
+	cmd.AddCommand(&cobra.Command{
+		Use:   "rename <image-id> <new-name>",
+		Short: "Rename an ECS custom image",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runImageRename(cmd, state, args[0], args[1])
+		},
+	})
 	return cmd
 }
 
@@ -112,7 +134,7 @@ func runImageList(cmd *cobra.Command, state *rootState, ownerAlias string) error
 		return err
 	}
 
-	fmt.Fprintln(cmd.OutOrStdout(), "IMAGE_ID\tNAME\tSTATUS\tPROGRESS\tCREATED\tVULNSKY\tDEPLOYED_TO")
+	fmt.Fprintln(cmd.OutOrStdout(), "IMAGE_ID\tNAME\tSTATUS\tPROGRESS\tCREATED\tVULNSKY\tDEPLOYED_TO\tSIZE")
 	for _, image := range images {
 		vulnsky := "-"
 		deployedTo := "-"
@@ -120,7 +142,11 @@ func runImageList(cmd *cobra.Command, state *rootState, ownerAlias string) error
 			vulnsky = "deployed"
 			deployedTo = mark.InstanceID
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		size := "-"
+		if image.SizeGiB > 0 {
+			size = formatBytes(int64(image.SizeGiB) * 1024 * 1024 * 1024)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			image.ID,
 			dash(image.Name),
 			dash(image.Status),
@@ -128,6 +154,7 @@ func runImageList(cmd *cobra.Command, state *rootState, ownerAlias string) error
 			dash(image.CreationTime),
 			vulnsky,
 			deployedTo,
+			size,
 		)
 	}
 	return nil
@@ -257,6 +284,34 @@ func runImageStatus(cmd *cobra.Command, state *rootState, taskID string) error {
 		task.CreationTime,
 		task.FinishedTime,
 	)
+	return nil
+}
+
+func runImageDelete(cmd *cobra.Command, state *rootState, imageIDs []string, force bool) error {
+	_, ecsClient, err := loadECSClient(state)
+	if err != nil {
+		return err
+	}
+	for _, imageID := range imageIDs {
+		requestID, err := ecsClient.DeleteImage(cmd.Context(), imageID, force)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "deleted image=%s request=%s\n", imageID, dash(requestID))
+	}
+	return nil
+}
+
+func runImageRename(cmd *cobra.Command, state *rootState, imageID string, newName string) error {
+	_, ecsClient, err := loadECSClient(state)
+	if err != nil {
+		return err
+	}
+	requestID, err := ecsClient.RenameImage(cmd.Context(), imageID, newName)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "renamed image=%s name=%s request=%s\n", imageID, newName, dash(requestID))
 	return nil
 }
 

@@ -48,7 +48,19 @@ func NewOSSClient(options OSSOptions) (OSSClient, error) {
 }
 
 func (c *officialOSSClient) ListObjects(ctx context.Context, bucket string, prefix string) ([]string, error) {
-	var objects []string
+	items, err := c.ListObjectDetails(ctx, bucket, prefix)
+	if err != nil {
+		return nil, err
+	}
+	objects := make([]string, 0, len(items))
+	for _, item := range items {
+		objects = append(objects, item.Key)
+	}
+	return objects, nil
+}
+
+func (c *officialOSSClient) ListObjectDetails(ctx context.Context, bucket string, prefix string) ([]OSSObject, error) {
+	var objects []OSSObject
 	var token *string
 	for {
 		req := &ossapi.ListObjectsV2Request{
@@ -65,7 +77,10 @@ func (c *officialOSSClient) ListObjects(ctx context.Context, bucket string, pref
 		for _, object := range result.Contents {
 			key := stringValue(object.Key)
 			if key != "" {
-				objects = append(objects, key)
+				objects = append(objects, OSSObject{
+					Key:  key,
+					Size: object.Size,
+				})
 			}
 		}
 		if !result.IsTruncated || result.NextContinuationToken == nil {
@@ -112,6 +127,20 @@ func (c *officialOSSClient) UploadFile(ctx context.Context, bucket string, key s
 			}
 		},
 	}, path)
+	if err != nil {
+		return "", err
+	}
+	if result == nil || result.Headers == nil {
+		return "", nil
+	}
+	return result.Headers.Get("x-oss-request-id"), nil
+}
+
+func (c *officialOSSClient) DeleteObject(ctx context.Context, bucket string, key string) (string, error) {
+	result, err := c.client.DeleteObject(ctx, &ossapi.DeleteObjectRequest{
+		Bucket: ossapi.Ptr(bucket),
+		Key:    ossapi.Ptr(key),
+	})
 	if err != nil {
 		return "", err
 	}

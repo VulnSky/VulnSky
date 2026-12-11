@@ -182,7 +182,11 @@ func runECSStart(cmd *cobra.Command, state *rootState, instanceID string, timeou
 	if err != nil {
 		return err
 	}
-	logDeploy(cmd, "done", "instance=%s status=%s", instance.ID, instance.Status)
+	if instance.PublicIP != "" {
+		logDeploy(cmd, "done", "instance=%s status=%s public_ip=%s", instance.ID, instance.Status, instance.PublicIP)
+	} else {
+		logDeploy(cmd, "done", "instance=%s status=%s", instance.ID, instance.Status)
+	}
 	return nil
 }
 

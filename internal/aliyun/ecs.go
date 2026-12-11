@@ -225,6 +225,43 @@ func (c *officialECSClient) ReplaceSystemDisk(ctx context.Context, instanceID st
 	return stringValue(resp.Body.DiskId), stringValue(resp.Body.RequestId), ctx.Err()
 }
 
+func (c *officialECSClient) DeleteImage(ctx context.Context, imageID string, force bool) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	req := (&ecsapi.DeleteImageRequest{}).
+		SetRegionId(c.regionID).
+		SetImageId(imageID)
+	if force {
+		req.SetForce(true)
+	}
+	resp, err := c.client.DeleteImage(req)
+	if err != nil {
+		return "", err
+	}
+	if resp == nil || resp.Body == nil {
+		return "", nil
+	}
+	return stringValue(resp.Body.RequestId), ctx.Err()
+}
+
+func (c *officialECSClient) RenameImage(ctx context.Context, imageID string, imageName string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	resp, err := c.client.ModifyImageAttribute((&ecsapi.ModifyImageAttributeRequest{}).
+		SetRegionId(c.regionID).
+		SetImageId(imageID).
+		SetImageName(imageName))
+	if err != nil {
+		return "", err
+	}
+	if resp == nil || resp.Body == nil {
+		return "", nil
+	}
+	return stringValue(resp.Body.RequestId), ctx.Err()
+}
+
 func importDiskMapping(input ImportImageInput) *ecsapi.ImportImageRequestDiskDeviceMapping {
 	mapping := (&ecsapi.ImportImageRequestDiskDeviceMapping{}).
 		SetFormat("QCOW2").

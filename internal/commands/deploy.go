@@ -347,15 +347,24 @@ func startImageImport(cmd *cobra.Command, cfg config.Config, client aliyun.ECSCl
 
 func waitImageImport(ctx context.Context, cmd *cobra.Command, client aliyun.ECSClient, taskID string, fallbackImageID string, timeout time.Duration, interval time.Duration) (string, error) {
 	deadline := time.Now().Add(timeout)
+	lastLine := ""
 	for {
 		task, err := client.DescribeTask(ctx, taskID)
 		if err != nil {
 			if !errors.Is(err, aliyun.ErrNotFound) || time.Now().After(deadline) {
 				return "", err
 			}
-			logDeploy(cmd, "image", "task=%s status=NotFound; retrying", taskID)
+			line := fmt.Sprintf("task=%s status=NotFound; retrying", taskID)
+			if line != lastLine {
+				logDeploy(cmd, "image", "%s", line)
+				lastLine = line
+			}
 		} else {
-			logDeploy(cmd, "image", "task=%s status=%s resource=%s", task.ID, task.Status, task.ResourceID)
+			line := fmt.Sprintf("task=%s status=%s resource=%s", task.ID, task.Status, task.ResourceID)
+			if line != lastLine {
+				logDeploy(cmd, "image", "%s", line)
+				lastLine = line
+			}
 			if isTaskSuccess(task.Status) {
 				imageID := firstNonEmpty(task.ResourceID, fallbackImageID)
 				if imageID == "" {
@@ -381,6 +390,7 @@ func waitImageAvailable(ctx context.Context, cmd *cobra.Command, client aliyun.E
 		return aliyun.Image{}, fmt.Errorf("missing image id while waiting for image availability")
 	}
 	deadline := time.Now().Add(timeout)
+	lastLine := ""
 	for {
 		images, err := client.ListImages(ctx, "self")
 		if err != nil {
@@ -388,7 +398,11 @@ func waitImageAvailable(ctx context.Context, cmd *cobra.Command, client aliyun.E
 		}
 		if image, ok := findImageByID(images, imageID); ok {
 			progress := dash(image.Progress)
-			logDeploy(cmd, "image", "image=%s status=%s progress=%s target=Available", image.ID, dash(image.Status), progress)
+			line := fmt.Sprintf("image=%s status=%s progress=%s target=Available", image.ID, dash(image.Status), progress)
+			if line != lastLine {
+				logDeploy(cmd, "image", "%s", line)
+				lastLine = line
+			}
 			if isReusableImageStatus(image.Status) {
 				return image, nil
 			}
@@ -396,7 +410,11 @@ func waitImageAvailable(ctx context.Context, cmd *cobra.Command, client aliyun.E
 				return aliyun.Image{}, fmt.Errorf("imported image %s failed with status %s progress=%s", imageID, image.Status, progress)
 			}
 		} else {
-			logDeploy(cmd, "image", "image=%s status=NotFound target=Available note=DescribeImages returned no matching image even with all statuses", imageID)
+			line := fmt.Sprintf("image=%s status=NotFound target=Available note=DescribeImages returned no matching image even with all statuses", imageID)
+			if line != lastLine {
+				logDeploy(cmd, "image", "%s", line)
+				lastLine = line
+			}
 		}
 		if time.Now().After(deadline) {
 			return aliyun.Image{}, fmt.Errorf("timed out waiting for image %s to become Available after %s", imageID, timeout)
@@ -433,12 +451,17 @@ func stopInstanceForReimage(ctx context.Context, cmd *cobra.Command, client aliy
 
 func waitInstanceStatus(ctx context.Context, cmd *cobra.Command, client aliyun.ECSClient, instanceID string, target string, timeout time.Duration, interval time.Duration) (aliyun.Instance, error) {
 	deadline := time.Now().Add(timeout)
+	lastLine := ""
 	for {
 		instance, err := client.DescribeInstance(ctx, instanceID)
 		if err != nil {
 			return aliyun.Instance{}, err
 		}
-		logDeploy(cmd, "ecs", "instance=%s status=%s target=%s", instanceID, instance.Status, target)
+		line := fmt.Sprintf("instance=%s status=%s target=%s", instanceID, instance.Status, target)
+		if line != lastLine {
+			logDeploy(cmd, "ecs", "%s", line)
+			lastLine = line
+		}
 		if strings.EqualFold(instance.Status, target) {
 			return instance, nil
 		}
@@ -453,6 +476,7 @@ func waitInstanceStatus(ctx context.Context, cmd *cobra.Command, client aliyun.E
 
 func startInstanceWithRetry(ctx context.Context, cmd *cobra.Command, client aliyun.ECSClient, instanceID string, timeout time.Duration, interval time.Duration) (aliyun.Instance, error) {
 	deadline := time.Now().Add(timeout)
+	loggedRetry := false
 	for {
 		instance, err := client.DescribeInstance(ctx, instanceID)
 		if err != nil {
@@ -471,7 +495,10 @@ func startInstanceWithRetry(ctx context.Context, cmd *cobra.Command, client aliy
 		if !isRetryableInstanceStatusError(err) || time.Now().After(deadline) {
 			return aliyun.Instance{}, err
 		}
-		logDeploy(cmd, "ecs", "start not accepted yet; retrying")
+		if !loggedRetry {
+			logDeploy(cmd, "ecs", "start not accepted yet; retrying")
+			loggedRetry = true
+		}
 		if err := sleepContext(ctx, interval); err != nil {
 			return aliyun.Instance{}, err
 		}
@@ -506,7 +533,11 @@ func reimageInstanceWithImage(cmd *cobra.Command, cfg config.Config, accountID s
 		return aliyun.Instance{}, err
 	}
 	tryRecordDeployment(cmd, cfg, accountID, final, instance.ImageID, imageID, diskID, stopMode, requestID, "reimaged")
-	logDeploy(cmd, "done", "instance=%s image=%s status=%s", final.ID, imageID, final.Status)
+	if final.PublicIP != "" {
+		logDeploy(cmd, "done", "instance=%s image=%s status=%s public_ip=%s", final.ID, imageID, final.Status, final.PublicIP)
+	} else {
+		logDeploy(cmd, "done", "instance=%s image=%s status=%s", final.ID, imageID, final.Status)
+	}
 	return final, nil
 }
 
@@ -597,7 +628,10 @@ func isRetryableInstanceStatusError(err error) bool {
 	if err == nil {
 		return false
 	}
-	return strings.Contains(err.Error(), "IncorrectInstanceStatus")
+	msg := err.Error()
+	return strings.Contains(msg, "IncorrectInstanceStatus") ||
+		strings.Contains(msg, "InvalidOperation.Conflict") ||
+		strings.Contains(msg, "OperationConflict")
 }
 
 func sleepContext(ctx context.Context, duration time.Duration) error {

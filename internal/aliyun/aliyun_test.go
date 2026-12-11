@@ -229,12 +229,24 @@ func (f *fakeOSS) ListObjects(context.Context, string, string) ([]string, error)
 	return f.objects, f.err
 }
 
+func (f *fakeOSS) ListObjectDetails(context.Context, string, string) ([]OSSObject, error) {
+	items := make([]OSSObject, 0, len(f.objects))
+	for _, key := range f.objects {
+		items = append(items, OSSObject{Key: key})
+	}
+	return items, f.err
+}
+
 func (f *fakeOSS) ObjectExists(context.Context, string, string) (bool, error) {
 	return len(f.objects) > 0, f.err
 }
 
 func (f *fakeOSS) UploadFile(context.Context, string, string, string, func(done int64, total int64)) (string, error) {
 	return "req-oss", f.err
+}
+
+func (f *fakeOSS) DeleteObject(context.Context, string, string) (string, error) {
+	return "req-del-oss", f.err
 }
 
 func (f *fakeOSS) PresignGet(context.Context, string, string, time.Duration) (string, error) {
@@ -270,6 +282,14 @@ func (f *fakeECS) ListImages(context.Context, string) ([]Image, error) {
 
 func (f *fakeECS) ImportImage(context.Context, ImportImageInput) (string, string, string, error) {
 	return f.task.ResourceID, f.task.ID, "req-ecs", f.err
+}
+
+func (f *fakeECS) DeleteImage(context.Context, string, bool) (string, error) {
+	return "req-del-img", f.err
+}
+
+func (f *fakeECS) RenameImage(context.Context, string, string) (string, error) {
+	return "req-rename-img", f.err
 }
 
 func (f *fakeECS) DescribeTask(context.Context, string) (TaskStatus, error) {
