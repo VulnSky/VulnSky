@@ -8,8 +8,8 @@ VulnSky 是一个面向教学靶机部署的 CLI 工具。它可以把本地 QCO
 
 ## 功能
 
-- OSS：列目录、上传 QCOW2、生成临时下载链接、删除指定对象（`oss rm`）。
-- Image：从 OSS 对象导入 ECS 自定义镜像、查询导入任务、查看镜像来源 QCOW2、重命名镜像（`image rename`）、删除镜像（`image rm`）。
+- OSS：列目录（含文件大小）、上传 QCOW2、生成临时下载链接、删除指定对象（`oss rm`）。
+- Image：从 OSS 对象导入 ECS 自定义镜像（默认使用 `.qcow2` 文件名）、列镜像（含容量）、查询导入任务、查看镜像来源 QCOW2、重命名镜像（`image rename`）、删除镜像（`image rm`）。
 - ECS：查询实例、设置默认实例、查看当前镜像、启动实例、用已有镜像重装系统盘。
 - Deploy：一条命令完成本地 QCOW2 上传、镜像导入、替换默认 ECS 系统盘并开机（自动复用同 SHA256 OSS 对象与已有可用镜像，轮询状态去重，自动处理系统盘替换后的并发冲突重试，完成后输出公网 IP）。
 - Records：查询本地上传、镜像导入、部署历史。
@@ -29,41 +29,27 @@ VulnSky 是一个面向教学靶机部署的 CLI 工具。它可以把本地 QCO
 
 详细安装、校验和 PATH 配置见 [docs/install.md](docs/install.md)。
 
-从源码构建需要 Go 1.26.x。
-
-```powershell
-go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist\vulnsky.exe .\cmd\vulnsky
-```
-
-Linux/macOS:
+从源码构建需要 Go 1.26+：
 
 ```bash
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist/vulnsky ./cmd/vulnsky
 ```
 
-本地多平台构建：
+Windows（PowerShell）：
 
 ```powershell
-.\scripts\build-release.ps1
+go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist\vulnsky.exe .\cmd\vulnsky
 ```
 
-如果 Go 不在 PATH，可以先设置 `$env:GO_EXE`。
-
-Linux/macOS:
+本地多平台构建：
 
 ```bash
 ./scripts/build-release.sh
 ```
 
-Linux/macOS 也可以通过 `GO_EXE=/path/to/go` 指定 Go。
+如果 Go 不在 PATH，可以通过 `GO_EXE=/path/to/go ./scripts/build-release.sh` 指定 Go（Windows PowerShell 可运行 `.\scripts\build-release.ps1`）。
 
 如果仓库已经发布到 GitHub，并希望支持 `go install github.com/<owner>/vulnsky/cmd/vulnsky@latest`，请先把 Go module path 改成正式仓库路径：
-
-```powershell
-.\scripts\set-module-path.ps1 github.com/<owner>/vulnsky
-```
-
-Linux/macOS:
 
 ```bash
 ./scripts/set-module-path.sh github.com/<owner>/vulnsky
@@ -73,9 +59,9 @@ Linux/macOS:
 
 首次运行真实子命令时，如果当前目录没有 `.env` 和 `profiles/default.env`，VulnSky 会自动创建默认模板。也可以手动复制示例：
 
-```powershell
-Copy-Item .env.example .env
-Copy-Item profiles\default.env.example profiles\default.env
+```bash
+cp .env.example .env
+cp profiles/default.env.example profiles/default.env
 ```
 
 常用必填项：
@@ -98,67 +84,67 @@ Copy-Item profiles\default.env.example profiles\default.env
 
 检查配置和云 API：
 
-```powershell
-.\dist\vulnsky.exe doctor
-.\dist\vulnsky.exe doctor --redact
+```bash
+vulnsky doctor
+vulnsky doctor --redact
 ```
 
 管理 profile：
 
-```powershell
-.\dist\vulnsky.exe profile ls
-.\dist\vulnsky.exe profile use default
-.\dist\vulnsky.exe profile show default
+```bash
+vulnsky profile ls
+vulnsky profile use default
+vulnsky profile show default
 ```
 
 OSS：
 
-```powershell
-.\dist\vulnsky.exe oss ls qcow2/
-.\dist\vulnsky.exe oss upload "C:\Labs\sample-lab.qcow2" --key qcow2/sample-lab.qcow2
-.\dist\vulnsky.exe oss link qcow2/sample-lab.qcow2 --expires 6h
-.\dist\vulnsky.exe oss rm qcow2/sample-lab.qcow2
-.\dist\vulnsky.exe oss rm qcow2/old-a.qcow2 qcow2/old-b.qcow2 --force
+```bash
+vulnsky oss ls qcow2/
+vulnsky oss upload ~/labs/sample-lab.qcow2 --key qcow2/sample-lab.qcow2
+vulnsky oss link qcow2/sample-lab.qcow2 --expires 6h
+vulnsky oss rm qcow2/sample-lab.qcow2
+vulnsky oss rm qcow2/old-a.qcow2 qcow2/old-b.qcow2 --force
 ```
 
 镜像：
 
-```powershell
-.\dist\vulnsky.exe image import qcow2/sample-lab.qcow2 --name vulnsky-sample-lab
-.\dist\vulnsky.exe image status t-xxxxxxxx
-.\dist\vulnsky.exe image ls
-.\dist\vulnsky.exe image source m-xxxxxxxx
-.\dist\vulnsky.exe image rename m-xxxxxxxx new-image-name
-.\dist\vulnsky.exe image rm m-xxxxxxxx
-.\dist\vulnsky.exe image rm m-xxxxxxxx --force
+```bash
+vulnsky image import qcow2/sample-lab.qcow2 --name sample-lab
+vulnsky image status t-xxxxxxxx
+vulnsky image ls
+vulnsky image source m-xxxxxxxx
+vulnsky image rename m-xxxxxxxx new-image-name
+vulnsky image rm m-xxxxxxxx
+vulnsky image rm m-xxxxxxxx --force
 ```
 
 ECS：
 
-```powershell
-.\dist\vulnsky.exe ecs ls
-.\dist\vulnsky.exe ecs use i-xxxxxxxx
-.\dist\vulnsky.exe ecs current-image
-.\dist\vulnsky.exe ecs reimage m-xxxxxxxx --force-stop
+```bash
+vulnsky ecs ls
+vulnsky ecs use i-xxxxxxxx
+vulnsky ecs current-image
+vulnsky ecs reimage m-xxxxxxxx --force-stop
 ```
 
 一键部署本地 QCOW2 到默认 ECS：
 
-```powershell
-.\dist\vulnsky.exe deploy "C:\Labs\sample-lab.qcow2" --key qcow2/sample-lab.qcow2 --force-stop
+```bash
+vulnsky deploy ~/labs/sample-lab.qcow2 --key qcow2/sample-lab.qcow2 --force-stop
 ```
 
 Kali / Debian / Ubuntu 系 QCOW2 可以显式指定镜像平台：
 
-```powershell
-.\dist\vulnsky.exe deploy "C:\Labs\kali-linux.qcow2" --key qcow2/kali-linux.qcow2 --platform Debian --force-stop
-.\dist\vulnsky.exe deploy "C:\Labs\ubuntu-lab.qcow2" --key qcow2/ubuntu-lab.qcow2 --image-name ubuntu-lab --platform Ubuntu --force-stop
+```bash
+vulnsky deploy ~/labs/kali-linux.qcow2 --key qcow2/kali-linux.qcow2 --platform Debian --force-stop
+vulnsky deploy ~/labs/ubuntu-lab.qcow2 --key qcow2/ubuntu-lab.qcow2 --image-name ubuntu-lab --platform Ubuntu --force-stop
 ```
 
 Windows / UEFI 镜像可以显式指定 `--os-type`、`--platform` 与 `--boot-mode`：
 
-```powershell
-.\dist\vulnsky.exe deploy "C:\Labs\win2019-ad.qcow2" --key qcow2/win2019-ad.qcow2 --image-name win2019-ad --os-type windows --platform "Windows Server 2019" --boot-mode UEFI --force-stop
+```bash
+vulnsky deploy ~/labs/win2019-ad.qcow2 --key qcow2/win2019-ad.qcow2 --image-name win2019-ad --os-type windows --platform "Windows Server 2019" --boot-mode UEFI --force-stop
 ```
 
 阿里云 `ImportImage` 常用平台参数取值（`image import` / `deploy` 均适用）：
@@ -171,37 +157,32 @@ Windows / UEFI 镜像可以显式指定 `--os-type`、`--platform` 与 `--boot-m
 
 使用已有镜像直接重装默认 ECS：
 
-```powershell
-.\dist\vulnsky.exe ecs reimage m-xxxxxxxx --force-stop
-.\dist\vulnsky.exe deploy --image-id m-xxxxxxxx --force-stop
+```bash
+vulnsky ecs reimage m-xxxxxxxx --force-stop
+vulnsky deploy --image-id m-xxxxxxxx --force-stop
 ```
 
 查看本地记录：
 
-```powershell
-.\dist\vulnsky.exe records uploads
-.\dist\vulnsky.exe records images
-.\dist\vulnsky.exe records deployments
+```bash
+vulnsky records uploads
+vulnsky records images
+vulnsky records deployments
 ```
 
 查看版本：
 
-```powershell
-.\dist\vulnsky.exe version
+```bash
+vulnsky version
 ```
 
 生成 shell 补全脚本：
-
-```powershell
-.\dist\vulnsky.exe completion powershell
-```
-
-Linux/macOS:
 
 ```bash
 vulnsky completion bash
 vulnsky completion zsh
 vulnsky completion fish
+vulnsky completion powershell
 ```
 
 ## 交互式 shell
@@ -231,8 +212,8 @@ vulnsky/ecs> exit
 
 本地发布前可运行：
 
-```powershell
-.\scripts\verify-release.ps1
+```bash
+./scripts/verify-release.sh
 ```
 
 更多步骤见 [docs/github-release-checklist.md](docs/github-release-checklist.md)。
