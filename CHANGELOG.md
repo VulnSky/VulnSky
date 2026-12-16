@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- 新增 `vulnsky oss rm`（支持别名 `delete`、`del`，多对象删除与 `--force`）。
+- 新增 `vulnsky image rm`（支持别名 `delete`、`del`，多镜像删除与 `--force`）和 `vulnsky image rename`。
+- `vulnsky oss ls` 与 `vulnsky image ls` 统一展示可读容量大小（IEC 单位 `MiB` / `GiB`）。
+- 优化 `deploy` / `ecs` 轮询输出：状态未变化时去重不刷屏，`[done]` 行补充输出实例 `public_ip`。
+- 修复替换系统盘后立即启动 ECS 触发 `InvalidOperation.Conflict` / `OperationConflict` 中断的问题，自动重试直至启动。
+- 默认导入镜像名称改为直接使用 `.qcow2` 去后缀原文件名（区分大小写，不合规前缀自动加 `img-`）。
+- 新增英文 `README.md` 与中文 `README.zh-CN.md`，命令示例统一为 Linux/bash 风格，并补充阿里云 `ImportImage` 平台参数说明。
+- 升级 Go 依赖（`alibabacloud-oss-go-sdk-v2`、`darabonba-openapi/v2`、`modernc.org/sqlite`）与 GitHub Actions 工作流版本。
+
 ## 0.1.0
 
 - 支持 profile 配置。
