@@ -1328,3 +1328,21 @@ func TestImageRename(t *testing.T) {
 		t.Fatalf("image rename output unexpected:\n%s", buf.String())
 	}
 }
+
+func TestDefaultImageNameMatchesQCOW2(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 55, 0, 0, time.UTC)
+	cases := map[string]string{
+		"qcow2/Nova_Vault.qcow2":   "Nova_Vault",
+		"qcow2/Hiden-20g-v2.qcow2": "Hiden-20g-v2",
+		"qcow2/Snake.qcow2":        "Snake",
+		"qcow2/0ctober.qcow2":      "img-0ctober",
+	}
+	for objectKey, want := range cases {
+		if got := imageNameFromObjectKey(objectKey); got != want {
+			t.Fatalf("imageNameFromObjectKey(%q) = %q, want %q", objectKey, got, want)
+		}
+		if got := deployImageName(objectKey, now); got != want {
+			t.Fatalf("deployImageName(%q) = %q, want %q", objectKey, got, want)
+		}
+	}
+}

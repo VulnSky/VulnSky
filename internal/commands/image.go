@@ -318,11 +318,16 @@ func runImageRename(cmd *cobra.Command, state *rootState, imageID string, newNam
 func imageNameFromObjectKey(objectKey string) string {
 	base := filepath.Base(objectKey)
 	base = strings.TrimSuffix(base, filepath.Ext(base))
-	base = strings.NewReplacer(" ", "-", "_", "-").Replace(base)
+	base = strings.ReplaceAll(base, " ", "-")
 	if base == "" || base == "." {
 		return "vulnsky-image"
 	}
-	return "vulnsky-" + base
+	first := base[0]
+	isLetter := (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')
+	if !isLetter || len(base) < 2 {
+		return "img-" + base
+	}
+	return base
 }
 
 func dash(value string) string {

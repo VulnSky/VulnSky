@@ -593,8 +593,8 @@ func recordDeployment(cfg config.Config, accountID string, instance aliyun.Insta
 	return err
 }
 
-func deployImageName(objectKey string, now time.Time) string {
-	return fmt.Sprintf("%s-%s", imageNameFromObjectKey(objectKey), now.Format("20060102150405"))
+func deployImageName(objectKey string, _ time.Time) string {
+	return imageNameFromObjectKey(objectKey)
 }
 
 func isTaskSuccess(status string) bool {
